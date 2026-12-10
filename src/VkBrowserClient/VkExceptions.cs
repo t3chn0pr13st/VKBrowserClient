@@ -36,3 +36,12 @@ public sealed class VkAuthenticationException : VkClientException
 {
     public VkAuthenticationException(string message, Exception? inner = null) : base(message, inner) { }
 }
+
+/// <summary>Слот не удалось безопасно привязать к ожидаемому видео. Команда не отправлялась.</summary>
+public sealed class VkLiveSdkAnchorMismatchException : VkClientException
+{
+    public VkLiveSdkAnchorMismatchException()
+        : base("VK Live SDK не подтвердил привязку слота к ожидаемому видео.")
+    {
+    }
+}

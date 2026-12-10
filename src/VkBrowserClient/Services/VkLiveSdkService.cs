@@ -57,6 +57,48 @@ public sealed class VkLiveSdkService
     }
 
     /// <summary>
+    /// Завершить эфир тем же запросом, что кнопка «Остановить эфир» в VK Видео.
+    /// Сначала сверяет неизменяемую пару owner/video со слотом: URL слота сам по себе
+    /// не доказывает, что на нём всё ещё тот же эфир. Ответ PUT не подтверждает готовность записи.
+    /// </summary>
+    public async Task StopStreamAsync(
+        string channelUrl,
+        string slotUrl,
+        VkLiveReference expectedVideo,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expectedVideo);
+        if (!IsSlotSegment(channelUrl) || !IsSlotSegment(slotUrl) ||
+            expectedVideo.OwnerId == 0 || expectedVideo.VideoId <= 0)
+            throw new VkLiveSdkAnchorMismatchException();
+
+        var api = await _client.RequireLiveSdkApiAsync(cancellationToken).ConfigureAwait(false);
+        using (var slot = await api.SendAsync(HttpMethod.Get,
+                   $"/v1/channel/{channelUrl}/manage/vk/stream/{slotUrl}", null, cancellationToken)
+                   .ConfigureAwait(false))
+        {
+            var root = slot.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("video", out var video) || video.ValueKind != JsonValueKind.Object ||
+                !long.TryParse(Scalar(video, "vkOwnerId", "vk_owner_id"), out var ownerId) || ownerId != expectedVideo.OwnerId ||
+                !long.TryParse(Scalar(video, "vkVideoId", "vk_video_id"), out var videoId) || videoId != expectedVideo.VideoId)
+                throw new VkLiveSdkAnchorMismatchException();
+        }
+
+        // The producer sends this even for an offline/paused stream. Do not
+        // gate on isOnline or retry a PUT whose outcome may be unknown.
+        await api.SendForSuccessAsync(HttpMethod.Put,
+                $"/v1/channel/{channelUrl}/manage/stream/slot/{slotUrl}/stop", null, cancellationToken,
+                retryUnauthorized: false)
+            .ConfigureAwait(false);
+        await _client.PersistSessionAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool IsSlotSegment(string? value) =>
+        value is { Length: > 0 and <= 128 } &&
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+
+    /// <summary>
     /// Прочитать фактическую приватность эфира. Нужна для fail-closed проверки после подготовки:
     /// доверять запрошенному значению нельзя, сверяйте с тем, что реально стоит на слоте.
     /// </summary>

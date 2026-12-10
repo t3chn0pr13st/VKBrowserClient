@@ -20,6 +20,78 @@ public sealed class VkLiveSdkServiceTests
         """;
 
     [Fact]
+    public async Task Stops_the_verified_slot_even_if_it_has_no_signal()
+    {
+        var requests = new List<(HttpMethod, string)>();
+        await using var client = Client(SessionWithSdkToken(), sdk: Handler((request, _) =>
+        {
+            requests.Add((request.Method, request.RequestUri!.AbsolutePath));
+            Assert.Equal("apisdk.live.vkvideo.ru", request.RequestUri.Host);
+            Assert.Equal("Bearer sdk-token", request.Headers.Authorization?.ToString());
+            Assert.Equal("vkvideo_live_app", Assert.Single(request.Headers.GetValues("X-SDK-App")));
+            Assert.Null(request.Content);
+            Assert.False(request.Headers.Contains("Cookie"));
+            return Task.FromResult(request.Method == HttpMethod.Get
+                ? Json("""{"data":{"video":{"vkOwnerId":-123,"vkVideoId":456},"streamSlot":{"isOnline":false}}}""")
+                : new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
+        }));
+
+        await client.LiveSdk.StopStreamAsync("channel123", "sl_17", new() { OwnerId = -123, VideoId = 456 });
+
+        Assert.Equal([
+            (HttpMethod.Get, "/v1/channel/channel123/manage/vk/stream/sl_17"),
+            (HttpMethod.Put, "/v1/channel/channel123/manage/stream/slot/sl_17/stop"),
+        ], requests);
+    }
+
+    [Theory]
+    [InlineData("""{"vkOwnerId":-123,"vkVideoId":789}""")]
+    [InlineData("""{"vkOwnerId":-234,"vkVideoId":456}""")]
+    [InlineData("""{"vkOwnerId":-123}""")]
+    [InlineData("null")]
+    public async Task Never_stops_a_slot_when_its_video_is_missing_or_different(string video)
+    {
+        var reads = 0;
+        await using var client = Client(SessionWithSdkToken(), sdk: Handler((request, _) =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            reads++;
+            return Task.FromResult(Json("{\"data\":{\"video\":" + video + "}}"));
+        }));
+
+        await Assert.ThrowsAsync<VkLiveSdkAnchorMismatchException>(() =>
+            client.LiveSdk.StopStreamAsync("ch", "sl", new() { OwnerId = -123, VideoId = 456 }));
+        Assert.Equal(1, reads);
+    }
+
+    [Fact]
+    public async Task Refuses_an_invalid_stop_path_before_contacting_VK()
+    {
+        await using var client = Client(SessionWithSdkToken(), sdk: Handler((_, _) => throw new InvalidOperationException()));
+        await Assert.ThrowsAsync<VkLiveSdkAnchorMismatchException>(() =>
+            client.LiveSdk.StopStreamAsync("ch", "../slot", new() { OwnerId = -123, VideoId = 456 }));
+    }
+
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.Unauthorized)]
+    [InlineData(System.Net.HttpStatusCode.InternalServerError)]
+    public async Task Never_replays_the_stop_request_after_a_failed_response(System.Net.HttpStatusCode status)
+    {
+        var stops = 0;
+        await using var client = Client(SessionWithSdkToken(), sdk: Handler((request, _) =>
+        {
+            if (request.Method == HttpMethod.Get)
+                return Task.FromResult(Json("""{"data":{"video":{"vk_owner_id":"-123","vk_video_id":"456"}}}"""));
+            Assert.Equal(HttpMethod.Put, request.Method);
+            stops++;
+            return Task.FromResult(Json("{}", status));
+        }));
+        await Assert.ThrowsAnyAsync<VkClientException>(() =>
+            client.LiveSdk.StopStreamAsync("ch", "sl", new() { OwnerId = -123, VideoId = 456 }));
+        Assert.Equal(1, stops);
+    }
+
+    [Fact]
     public async Task Creates_a_group_stream_with_privacy_in_the_creating_request()
     {
         SdkCall? call = null;

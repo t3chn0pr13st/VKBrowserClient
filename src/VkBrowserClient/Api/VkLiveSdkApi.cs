@@ -89,18 +89,20 @@ public sealed class VkLiveSdkApi : IDisposable
         HttpMethod method,
         string path,
         IReadOnlyDictionary<string, string>? form = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool retryUnauthorized = true)
     {
         ArgumentNullException.ThrowIfNull(method);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        _ = await SendForSuccessCoreAsync(method, path, form, cancellationToken).ConfigureAwait(false);
+        _ = await SendForSuccessCoreAsync(method, path, form, cancellationToken, retryUnauthorized).ConfigureAwait(false);
     }
 
     private async Task<string> SendForSuccessCoreAsync(
         HttpMethod method,
         string path,
         IReadOnlyDictionary<string, string>? form,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool retryUnauthorized = true)
     {
         await EnsureTokenAsync(cancellationToken).ConfigureAwait(false);
 
@@ -109,6 +111,9 @@ public sealed class VkLiveSdkApi : IDisposable
         // 401 — токен отозвали раньше срока (смена пароля, выход из сессии). Выпускаем заново и повторяем один раз.
         if (status == HttpStatusCode.Unauthorized)
         {
+            if (!retryUnauthorized)
+                throw new VkSessionExpiredException("VK Live SDK отклонил авторизацию команды; запрос не повторялся.");
+
             await ForceIssueTokenAsync(cancellationToken).ConfigureAwait(false);
             (status, body) = await SendRawAsync(method, path, form, cancellationToken).ConfigureAwait(false);
             if (status == HttpStatusCode.Unauthorized)

@@ -278,6 +278,13 @@ Console.WriteLine($"Уникальных зрителей: {stopped.UniqueViewer
 await client.Live.DeleteAsync(reference, cancellationToken); // отдельное подтверждаемое действие приложения
 ```
 
+Для эфира, созданного через `client.LiveSdk.CreateGroupStreamAsync`, используйте
+`client.LiveSdk.StopStreamAsync(channelUrl, slotUrl, reference, cancellationToken)`:
+это кнопка «Остановить эфир» в VK Видео. Метод сверяет владельца и ID видео в
+сохранённом слоте перед PUT. Готовность записи проверяется отдельно через
+`client.Live.GetStatusAsync(reference, cancellationToken)`.
+
+
 Для непубличного объекта всегда используйте `VkLiveReference` с сохранённым `AccessKey`:
 `GetStatusAsync` передаст VK полную API-ссылку, но безопасные отображаемые ссылки ключа не содержат.
 
