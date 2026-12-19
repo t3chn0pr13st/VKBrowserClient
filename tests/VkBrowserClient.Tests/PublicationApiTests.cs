@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace VkBrowserClient.Tests;
 
-public sealed class PublicationApiTests
+public sealed partial class PublicationApiTests
 {
     [Fact]
     public async Task Community_wall_streams_mixed_media_in_source_order()

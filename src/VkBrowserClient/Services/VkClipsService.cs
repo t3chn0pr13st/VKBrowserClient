@@ -15,7 +15,7 @@ namespace VkBrowserClient;
 ///  • выбор конкретного кадра обложки не реализован (кадр по умолчанию);
 ///  • VK требует минимальный размер файла 16 КБ.
 /// </summary>
-public sealed class VkClipsService
+public sealed partial class VkClipsService
 {
     private readonly VkClient _client;
 

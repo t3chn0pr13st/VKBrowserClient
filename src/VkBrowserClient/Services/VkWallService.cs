@@ -1,7 +1,7 @@
 namespace VkBrowserClient;
 
 /// <summary>Публикация записей на стене.</summary>
-public sealed class VkWallService
+public sealed partial class VkWallService
 {
     private readonly VkClient _client;
 

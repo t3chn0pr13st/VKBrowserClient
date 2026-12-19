@@ -361,3 +361,9 @@ dotnet run --project samples/VkBrowserClient.ConsoleSample -- sessions
 `VK_SESSION_PATH` задаёт конкретный файл сессии в обход выбора.
 
 О переносе сессии на сервер без браузера — см. [SERVER.md](SERVER.md).
+
+## Ответы к клипам и записям
+
+Методы `Clips.GetCommentsAsync(ownerId, videoId)` и `Wall.GetCommentsAsync(ownerId, postId)` возвращают запросы зрителей с признаком ответа владельца. Проверьте `Partial`, `Incomplete` и `AnsweredByOwner` перед подготовкой ответа. Для поиска среди последних 50 записей владельца используйте `Wall.FindRecentClipPostsAsync(ownerId, videoId)`. Совпасть должны автор записи, владелец и номер вложенного видео.
+
+Методы `Clips.ReplyToCommentAsync` и `Wall.ReplyToCommentAsync` принимают владельца, номер публикации, положительный номер родительского комментария и текст. Они публикуют открытый ответ от текущего пользователя. Сверьте `client.UserId` и ветку перед вызовом. После ошибки связи проверьте результат чтением. Повторять отправку автоматически опасно.
