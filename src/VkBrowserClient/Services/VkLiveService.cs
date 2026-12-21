@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace VkBrowserClient;
@@ -603,8 +604,8 @@ public sealed class VkLiveService
         }
 
         var privacyKnown = HasBoolean(item, "is_private");
-        var currentViewers = NullableInt64(item, "spectators");
-        var totalViews = NullableInt64(item, "views");
+        var currentViewers = AudienceCount(item, "spectators");
+        var totalViews = AudienceCount(item, "views");
         return new VkLiveStatus
         {
             OwnerId = ownerId,
@@ -621,9 +622,9 @@ public sealed class VkLiveService
             PrivacyKnown = privacyKnown,
             CanEdit = Boolean(item, "can_edit"),
             CanDelete = Boolean(item, "can_delete"),
-            CurrentViewers = currentViewers is { } current ? Math.Max(0, current) : null,
-            TotalViews = totalViews is { } total ? Math.Max(0, total) : null,
-            Spectators = Math.Max(0, currentViewers ?? 0),
+            CurrentViewers = currentViewers,
+            TotalViews = totalViews,
+            Spectators = currentViewers ?? 0,
             ScheduledStartAt = scheduledAt,
             VideoType = type,
             Images = ParseImages(item),
@@ -754,6 +755,18 @@ public sealed class VkLiveService
 
     private static long Int64(JsonElement value, string property) =>
         value.TryGetProperty(property, out var item) && item.TryGetInt64(out var number) ? number : 0;
+
+    // Optional counters must never invalidate otherwise usable lifecycle data.
+    private static long? AudienceCount(JsonElement video, string property)
+    {
+        if (!video.TryGetProperty(property, out var value)) return null;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var count) && count >= 0)
+            return count;
+        if (value.ValueKind == JsonValueKind.String &&
+            long.TryParse(value.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out count))
+            return count;
+        return null;
+    }
 
     private static long? NullableInt64(JsonElement value, string property) =>
         value.TryGetProperty(property, out var item) && item.TryGetInt64(out var number) ? number : null;
