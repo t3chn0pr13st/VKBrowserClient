@@ -328,6 +328,28 @@ public sealed class VkLiveServiceTests
         Assert.Equal(0, zero.TotalViews);
     }
 
+    [Theory]
+    [InlineData("\"17\"", "\"0\"", 17L, 0L)]
+    [InlineData("null", "24", null, 24L)]
+    [InlineData("false", "-1", null, null)]
+    [InlineData("-5", "0", null, 0L)]
+    [InlineData("2.5", "{}", null, null)]
+    [InlineData("9223372036854775808", "\"not available\"", null, null)]
+    public async Task Invalid_counters_do_not_change_lifecycle_or_invent_zero(string spectators, string views, long? current, long? total)
+    {
+        var item = new { owner_id = -123, id = 456, type = "live", live = 1,
+            spectators = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(spectators),
+            views = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(views) };
+        var body = System.Text.Json.JsonSerializer.Serialize(new { response = new { count = 1, items = new[] { item } } });
+        var handler = new RecordingHandler((_, _) => Task.FromResult(Json(body)));
+        await using var client = Client(handler);
+        var status = await client.Live.GetStatusAsync(-123, 456, cancellationToken: default);
+        Assert.Equal(VkLiveStatusState.Live, status.State);
+        Assert.Equal(current, status.CurrentViewers);
+        Assert.Equal(total, status.TotalViews);
+        Assert.Equal(current ?? 0L, status.Spectators);
+    }
+
     [Fact]
     public async Task Empty_video_get_is_not_found_without_losing_anchor()
     {
